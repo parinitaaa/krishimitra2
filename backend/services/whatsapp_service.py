@@ -32,6 +32,7 @@ from farmer_store import (
 from services.language_onboarding import maybe_handle_language_onboarding
 from services.name_onboarding import maybe_handle_name_onboarding
 from services.market_service import find_nearest_from_json, find_best_mandi_for_commodity
+from services import crop_rec_flow
 
 load_dotenv()
 
@@ -105,6 +106,11 @@ async def handle_incoming_message(form_data: dict) -> str:
         # Save permanently — only matters first time, safe to overwrite
         save_farmer_location(phone, lat, lng)
         context   = _pending_location.pop(phone, None)
+        if context and context.get("waiting") == "crop_rec":
+            reply = await crop_rec_flow.after_location(phone, lat, lng)
+            twiml = MessagingResponse()
+            twiml.message(reply)
+            return str(twiml)
         commodity = context.get("commodity") if context else None  # None = Flow B
         state_filter = context.get("state_filter") if context else None
         reply = await handle_location_for_mandi(
@@ -136,6 +142,17 @@ async def handle_incoming_message(form_data: dict) -> str:
     if not msg_check.allowed:
         twiml = MessagingResponse()
         twiml.message(msg_check.reply)
+        return str(twiml)
+
+    # ── 3a. Active crop recommendation flow (text or image) ──────────────────
+    if crop_rec_flow.active(phone):
+        try:
+            reply = await crop_rec_flow.handle(phone, body, image_path)
+        finally:
+            if image_path and os.path.exists(image_path):
+                os.remove(image_path)
+        twiml = MessagingResponse()
+        twiml.message(reply)
         return str(twiml)
 
     # ── 3b. Language preference (first contact: hi/hello or 1/2/3) ───────────

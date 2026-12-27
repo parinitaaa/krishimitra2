@@ -17,6 +17,7 @@ load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), ".env"))
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
 from farmer_store import get_farmer_location, get_farmer_language, normalize_phone
 from services.market_service import extract_state_filter
+from services import crop_rec_flow
 client = AsyncGroq(api_key=os.getenv("GROQ_API_KEY"))
 
 memory_store = {}
@@ -151,6 +152,8 @@ async def process_message(
 # Pass farmer_id into use_tools
 async def use_tools(message: str, disease_result: dict = None, farmer_id: str = None) -> str:
     msg_lower = message.lower()
+    if crop_rec_flow.is_intent(msg_lower):
+        return "__DIRECT_REPLY__" + await crop_rec_flow.start(farmer_id, message)
     results = []
 
     # Auto-use treatment tool if disease detected
