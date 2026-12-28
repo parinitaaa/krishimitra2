@@ -228,12 +228,20 @@ class TestCropRecServiceAndFlow(unittest.IsolatedAsyncioTestCase):
             self.assertIn("soil", prompt_reply.lower())
 
             rec_reply = await crop_rec_flow.handle(phone, "black")
-            self.assertIn("Soil basis: Soil type estimate", rec_reply)
+            self.assertIn("Based on: Your soil type", rec_reply)
             self.assertIn("1.", rec_reply)
             self.assertIn("2.", rec_reply)
             self.assertIn("3.", rec_reply)
             self.assertIn("not the same as profit", rec_reply)
             self.assertFalse(crop_rec_flow.active(phone))
+
+    def test_detect_season_user_friendly_names(self):
+        self.assertEqual(crop_rec_flow._detect_season("monsoon crop"), "kharif")
+        self.assertEqual(crop_rec_flow._detect_season("barsaat me kya ugau"), "kharif")
+        self.assertEqual(crop_rec_flow._detect_season("winter season"), "rabi")
+        self.assertEqual(crop_rec_flow._detect_season("sardi ki fasal"), "rabi")
+        self.assertEqual(crop_rec_flow._detect_season("summer"), "zaid")
+        self.assertEqual(crop_rec_flow._detect_season("garmi me"), "zaid")
 
 
 if __name__ == "__main__":

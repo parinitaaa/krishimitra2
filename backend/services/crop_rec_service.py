@@ -118,6 +118,12 @@ SEASON_MONTHS: dict[str, list[int]] = {
     "zaid": [3, 4, 5, 6],
 }
 
+SEASON_DISPLAY_NAMES: dict[str, str] = {
+    "kharif": "Monsoon / Kharif (Jun-Oct)",
+    "rabi": "Winter / Rabi (Nov-Mar)",
+    "zaid": "Summer / Zaid (Mar-Jun)",
+}
+
 # Mapping from Crop_recommendation.csv labels to exact mandi_prices.commodity values.
 # None means no matching commodity in mandi_prices.
 CROP_TO_MANDI_COMMODITY: dict[str, str | None] = {
@@ -565,16 +571,17 @@ def _compose_english_reply(
 ) -> str:
     tier_labels = {
         "card": "Soil Health Card photo",
-        "soil_type": "Soil type estimate",
-        "region": "Regional default (medium nutrients)",
+        "soil_type": "Your soil type",
+        "region": "Regional average (no soil test)",
     }
+    season_label = SEASON_DISPLAY_NAMES.get(season.lower(), season.title())
     lines = [
-        f"*Top 3 Crop Recommendations ({season.title()} season)*",
-        f"Soil basis: {tier_labels.get(tier, tier)}",
+        f"*Top 3 Crops for {season_label}*",
+        f"Based on: {tier_labels.get(tier, tier)}",
     ]
     if climate_fallback:
         lines.append(
-            "Note: Live historical weather was unavailable; dataset median climate values were used."
+            "Note: Live weather data was unavailable, so typical regional weather was used."
         )
     lines.append("")
 
@@ -582,8 +589,8 @@ def _compose_english_reply(
         crop_title = rec["crop"].title()
         score = rec["model_score"]
         price = rec.get("median_modal_price")
-        price_str = f" | Median mandi price: Rs.{price}/quintal" if price is not None else ""
-        lines.append(f"{idx}. *{crop_title}* — Suitability score: {score}%{price_str}")
+        price_str = f" | Mandi rate: Rs.{price}/quintal" if price is not None else ""
+        lines.append(f"{idx}. *{crop_title}* — Suitability: {score}%{price_str}")
 
     if rotation_note:
         lines.append("")
@@ -591,7 +598,7 @@ def _compose_english_reply(
 
     lines.append("")
     lines.append(
-        "Note: Mandi price per quintal is not the same as profit (input costs, yield, and local demand vary)."
+        "Note: Mandi price per quintal is not the same as profit (seed, fertilizer, and transport costs also matter)."
     )
     lines.append("")
     lines.append("Koi aur madad chahiye? 🌾")

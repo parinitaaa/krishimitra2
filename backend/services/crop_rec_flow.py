@@ -19,7 +19,9 @@ from farmer_store import (
     normalize_phone,
 )
 from services.crop_rec_service import (
+    SEASON_DISPLAY_NAMES,
     SOIL_TYPE_LOOKUP,
+    _alias_matches,
     _compose_english_reply,
     _extract_soil_type,
     _get_median_mandi_price,
@@ -91,10 +93,17 @@ def active(phone: str) -> bool:
     return _cleanup_if_expired(pid) is not None
 
 
+SEASON_ALIASES: dict[str, tuple[str, ...]] = {
+    "kharif": ("kharif", "monsoon", "rainy", "barsaat", "barsat", "खरीफ", "मानसून", "बरसात"),
+    "rabi": ("rabi", "winter", "cold", "sardi", "thand", "रबी", "सर्दी", "ठंड"),
+    "zaid": ("zaid", "summer", "hot", "garmi", "जायद", "गर्मी"),
+}
+
+
 def _detect_season(text: str | None) -> str:
-    t = (text or "").lower()
-    for season in ("kharif", "rabi", "zaid"):
-        if season in t:
+    t = " ".join((text or "").lower().split())
+    for season, aliases in SEASON_ALIASES.items():
+        if any(_alias_matches(t, alias) for alias in aliases):
             return season
     month = date.today().month
     if 6 <= month <= 10:
@@ -115,12 +124,13 @@ async def _translate_for_phone(pid: str, english_text: str) -> str:
 
 
 def _soil_prompt_english(season: str) -> str:
+    season_label = SEASON_DISPLAY_NAMES.get(season, season.title())
     return (
-        f"Got it — planning for the *{season.title()}* season.\n"
-        "To recommend the best crops, please share one of:\n"
+        f"Got it — planning for *{season_label}*.\n"
+        "To suggest the best crops, please send any one of these:\n"
         "1. A *photo of your Soil Health Card*\n"
-        "2. Your *soil type* (black, red, sandy, loamy, clay, or alluvial)\n"
-        "3. Reply *don't know* to use regional defaults."
+        "2. Your *soil type* — black (kaali), red (laal), sandy (retili), loamy (domat), clay (chikni), or alluvial (kachari)\n"
+        "3. Reply *don't know* (or *pata nahi*) to use regional defaults."
     )
 
 
