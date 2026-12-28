@@ -19,7 +19,7 @@ from scheduler import scheduler, start_scheduler
 from services.db import Base, engine
 from services.price_fetcher import run_daily_fetch
 from outbreak.routes import router as outbreak_router
-from outbreak.scheduler import check_new_detections
+from outbreak.scheduler import check_new_detections, ensure_outbreak_tables
 from crop_recommendation.crop_api import router as crop_router
 import services.whatsapp_service as ws
 
@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     # Create tables – wrapped in try/except so the app still starts if DB is down
     try:
         Base.metadata.create_all(bind=engine)
+        ensure_outbreak_tables()
         print("✅ Database tables verified")
     except Exception as e:
         print(f"⚠️  Database connection failed (tables not created): {e}")
@@ -69,7 +70,7 @@ app.include_router(diagnose_router, prefix="/diagnose", tags=["Diagnose"])
 app.include_router(progression_router, prefix="/progression", tags=["Progression"])
 app.include_router(soil_router, prefix="/soil", tags=["Soil"])
 app.include_router(market_router, prefix="/market", tags=["Market"])
-app.include_router(outbreak_router, prefix="/outbreak")
+app.include_router(outbreak_router)
 app.include_router(crop_router)
 
 @app.get("/health")

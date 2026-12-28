@@ -2,6 +2,7 @@
 
 import os
 import json
+from functools import lru_cache
 from math import radians, sin, cos, sqrt, atan2
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
@@ -74,6 +75,46 @@ def get_market_coordinates(market: str, district: str, state: str):
                 "lng": row["lng"]
             }
 
+    district_aliases = {
+        "mysore": "mysuru",
+        "mysuru": "mysore",
+        "shimoga": "shivamogga",
+        "shivamogga": "shimoga",
+        "gulbarga": "kalaburagi",
+        "kalaburagi": "gulbarga",
+        "belgaum": "belagavi",
+        "belagavi": "belgaum",
+    }
+    district_key = district_aliases.get(district.strip().lower(), district.strip().lower())
+
+    for row in data:
+        row_district = row["district"].strip().lower()
+        if (
+            row["state"].strip().lower() == state.strip().lower()
+            and (row_district == district.strip().lower() or row_district == district_key)
+        ):
+            return {
+                "lat": row["lat"],
+                "lng": row["lng"]
+            }
+
+    return None
+
+
+@lru_cache(maxsize=256)
+def geocode_market_coordinates(market: str, district: str, state: str):
+    """Resolve coordinates for DB markets missing from mandi_coordinates.json."""
+    from services.geocode_service import geocode_location
+
+    candidates = (
+        f"{market}, {district}, {state}",
+        f"{district}, {state}",
+        f"{market}, {state}",
+    )
+    for candidate in candidates:
+        coords = geocode_location(candidate)
+        if coords:
+            return {"lat": coords["lat"], "lng": coords["lng"]}
     return None
 
 
@@ -288,7 +329,11 @@ def find_nearby_mandis(
             state=state
         )
 
-        # 2. If exact market coords not found, fall back to state centroid
+        # 2. Resolve missing scraped/API markets by geocoding their names.
+        if not coords:
+            coords = geocode_market_coordinates(market, district, state)
+
+        # 3. If geocoding is unavailable, fall back to state centroid.
         if not coords:
             for state_name, state_coords in STATE_COORDS.items():
                 if state.lower() == state_name.lower():

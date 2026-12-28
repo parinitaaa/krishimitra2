@@ -535,25 +535,29 @@ async def _translate_reply(english_text: str, language: str | None) -> str:
         return english_text
 
     lang_label = "Hindi" if lang == "hindi" else "Kannada"
-    client = _get_async_groq()
-    response = await client.chat.completions.create(
-        model=GROQ_MODEL,
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    f"Translate the following agricultural advisory into natural, farmer-friendly {lang_label}. "
-                    "Keep all numbers, percentages, currency amounts, and crop names unchanged. "
-                    "Return ONLY the translated text."
-                ),
-            },
-            {"role": "user", "content": english_text},
-        ],
-        temperature=0,
-        max_tokens=700,
-    )
-    translated = (response.choices[0].message.content or "").strip()
-    return translated or english_text
+    try:
+        client = _get_async_groq()
+        response = await client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        f"Translate the following agricultural advisory into natural, farmer-friendly {lang_label}. "
+                        "Keep all numbers, percentages, currency amounts, and crop names unchanged. "
+                        "Return ONLY the translated text."
+                    ),
+                },
+                {"role": "user", "content": english_text},
+            ],
+            temperature=0,
+            max_tokens=700,
+        )
+        translated = (response.choices[0].message.content or "").strip()
+        return translated or english_text
+    except Exception as exc:
+        print(f"[CropRec] {lang_label} translation unavailable: {exc}")
+        return english_text
 
 
 def _compose_english_reply(
@@ -605,6 +609,8 @@ async def recommend_crops_for_farmer(
     lng: float | None = None,
     soil_type: str | None = None,
     card_image_path: str | None = None,
+    card_data: dict | None = None,
+    language: str = "english",
 ) -> dict[str, Any]:
     """
     End-to-end crop recommendation for a farmer.
@@ -613,9 +619,14 @@ async def recommend_crops_for_farmer(
     pid = normalize_phone(phone)
     farmer = get_farmer(pid)
     saved_lang = get_farmer_language(pid) or farmer.get("language")
+    requested_language = str(language or "english").strip().lower()
+    effective_language = (
+        requested_language
+        if requested_language in ("english", "hindi", "kannada")
+        else (saved_lang or "english")
+    )
 
-    card_data = None
-    if card_image_path:
+    if card_data is None and card_image_path:
         card_data = await extract_soil_card(card_image_path)
 
     effective_soil_type = soil_type or farmer.get("soil_type")
@@ -665,7 +676,7 @@ async def recommend_crops_for_farmer(
         climate_fallback=climate["climate_fallback"],
         rotation_note=rotation_note,
     )
-    reply = await _translate_reply(english_reply, saved_lang)
+    reply = await _translate_reply(english_reply, effective_language)
 
     return {
         "status": "success",
